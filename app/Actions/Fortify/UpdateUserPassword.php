@@ -32,6 +32,10 @@ class UpdateUserPassword implements UpdatesUserPasswords
             'password' => $this->passwordRules(),
         ], [
             'current_password.current_password' => __('The provided password does not match your current password.'),
+        ], [
+            // エラーメッセージの項目名(lang/ja/validation.php の attributes は空のため、ここで日本語名を渡す)
+            'current_password' => '現在のパスワード',
+            'password' => '新しいパスワード',
         ])->validateWithBag('updatePassword');
 
         $user->forceFill([
