@@ -18,6 +18,7 @@ class DatabaseSeeder extends Seeder
             UserSeeder::class,
             PlanSeeder::class,
             UserLifecycleSeeder::class,
+            UserAvatarSeeder::class,
             MeetingPackSeeder::class,
             CertificationCategorySeeder::class,
             CertificationSeeder::class,
