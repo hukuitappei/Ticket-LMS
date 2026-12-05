@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
@@ -21,6 +22,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * 直接指定することはない(予約処理が自動決定する)。
  *
  * 関連: Enrollment(受講登録) / User(coach / student / canceledBy) / MeetingMemo(1:1) / MeetingQuotaTransaction(消費トランザクション)
+ *       / MeetingReminder(リマインダーの送信記録)
  * scope: upcoming / past / forCoach(coach) / forStudent(student)
  */
 class Meeting extends Model
@@ -98,6 +100,14 @@ class Meeting extends Model
     public function quotaTransaction(): BelongsTo
     {
         return $this->belongsTo(MeetingQuotaTransaction::class, 'meeting_quota_transaction_id');
+    }
+
+    /**
+     * @return HasMany<MeetingReminder, $this>
+     */
+    public function reminders(): HasMany
+    {
+        return $this->hasMany(MeetingReminder::class);
     }
 
     /**
