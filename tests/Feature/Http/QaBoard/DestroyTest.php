@@ -32,12 +32,27 @@ class DestroyTest extends TestCase
         $thread = QaThread::factory()->byUser($student)->create();
         QaReply::factory()->forThread($thread)->create();
 
-        $this->actingAs($student)->delete(route('qa-board.destroy', $thread))->assertForbidden();
-        $this->assertModelExists($thread);
-
-        // 削除ボタンも出ない
+        // 削除ボタンは出し、押したときに理由をエラー表示する
         $this->actingAs($student)->get(route('qa-board.show', $thread))
-            ->assertDontSee('この質問を削除しますか？');
+            ->assertSee('この質問を削除しますか？');
+
+        $response = $this->actingAs($student)
+            ->from(route('qa-board.show', $thread))
+            ->delete(route('qa-board.destroy', $thread));
+
+        $response->assertRedirect(route('qa-board.show', $thread));
+        $response->assertSessionHas('error', '回答が付いているスレッドは削除できません。');
+        $this->assertModelExists($thread);
+    }
+
+    public function test_deleting_thread_with_replies_returns_409_for_json(): void
+    {
+        $student = User::factory()->student()->inProgress()->create();
+        $thread = QaThread::factory()->byUser($student)->create();
+        QaReply::factory()->forThread($thread)->create();
+
+        $this->actingAs($student)->deleteJson(route('qa-board.destroy', $thread))->assertStatus(409);
+        $this->assertModelExists($thread);
     }
 
     public function test_author_can_delete_after_all_replies_are_removed(): void

@@ -6,19 +6,25 @@ namespace App\Http\Requests\QaReply;
 
 use App\Models\QaReply;
 use App\Models\QaThread;
+use Illuminate\Auth\Access\Response;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * 回答の投稿リクエスト。
  */
 class StoreRequest extends FormRequest
 {
-    public function authorize(): bool
+    /**
+     * Policy の判定(公開停止の資格は 404 / 担当外・管理者は 403)をそのまま返す。
+     */
+    public function authorize(): Response|bool
     {
         $thread = $this->route('thread');
 
-        return $thread instanceof QaThread
-            && ($this->user()?->can('create', [QaReply::class, $thread]) ?? false);
+        return $thread instanceof QaThread && $this->user() !== null
+            ? Gate::forUser($this->user())->inspect('create', [QaReply::class, $thread])
+            : false;
     }
 
     /**

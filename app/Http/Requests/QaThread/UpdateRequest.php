@@ -5,19 +5,25 @@ declare(strict_types=1);
 namespace App\Http\Requests\QaThread;
 
 use App\Models\QaThread;
+use Illuminate\Auth\Access\Response;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * 質問スレッドの編集リクエスト。資格は変更できないため、タイトルと本文だけを受け付ける。
  */
 class UpdateRequest extends FormRequest
 {
-    public function authorize(): bool
+    /**
+     * Policy の判定(公開停止の資格は 404 / 投稿者以外は 403)をそのまま返す。
+     */
+    public function authorize(): Response|bool
     {
         $thread = $this->route('thread');
 
-        return $thread instanceof QaThread
-            && ($this->user()?->can('update', $thread) ?? false);
+        return $thread instanceof QaThread && $this->user() !== null
+            ? Gate::forUser($this->user())->inspect('update', $thread)
+            : false;
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Http\QaBoard;
 
+use App\Models\Certification;
 use App\Models\QaReply;
 use App\Models\QaThread;
 use App\Models\User;
@@ -45,6 +46,18 @@ class ReplyTest extends TestCase
             ->assertForbidden();
 
         $this->assertDatabaseCount('qa_replies', 1);
+    }
+
+    public function test_reply_to_thread_of_unpublished_certification_returns_404(): void
+    {
+        $student = User::factory()->student()->inProgress()->create();
+        $thread = QaThread::factory()->forCertification(Certification::factory()->archived()->create())->create();
+        $reply = QaReply::factory()->forThread($thread)->byUser($student)->create(['body' => '元の回答']);
+
+        $this->actingAs($student)->post(route('qa-board.replies.store', $thread), ['body' => '回答'])->assertNotFound();
+        $this->actingAs($student)->get(route('qa-board.replies.edit', [$thread, $reply]))->assertNotFound();
+        $this->actingAs($student)->delete(route('qa-board.replies.destroy', [$thread, $reply]))->assertNotFound();
+        $this->assertModelExists($reply);
     }
 
     public function test_reply_can_be_added_to_resolved_thread(): void
