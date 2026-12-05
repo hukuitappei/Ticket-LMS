@@ -100,6 +100,14 @@ class UpdateTest extends TestCase
 
         $certification->update(['status' => 'archived']);
 
-        $this->actingAs($student)->get(route('qa-board.edit', $thread))->assertForbidden();
+        $this->actingAs($student)->get(route('qa-board.edit', $thread))->assertNotFound();
+        $this->actingAs($student)->patch(route('qa-board.update', $thread), [
+            'certification_id' => $certification->id,
+            'title' => '変更後',
+            'body' => '変更後',
+        ])->assertNotFound();
+        $this->actingAs($student)->post(route('qa-board.resolve', $thread))->assertNotFound();
+        $this->actingAs($student)->delete(route('qa-board.destroy', $thread))->assertNotFound();
+        $this->assertModelExists($thread);
     }
 }

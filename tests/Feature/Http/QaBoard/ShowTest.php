@@ -59,12 +59,22 @@ class ShowTest extends TestCase
             ->assertSee('&lt;script&gt;', false);
     }
 
-    public function test_thread_of_unpublished_certification_is_forbidden(): void
+    public function test_thread_of_unpublished_certification_returns_404_for_student_and_coach(): void
     {
         $student = User::factory()->student()->inProgress()->create();
-        $thread = QaThread::factory()->forCertification(Certification::factory()->archived()->create())->create();
+        $coach = User::factory()->coach()->create();
+        $archived = Certification::factory()->archived()->create();
+        $draft = Certification::factory()->draft()->create();
+        $this->assignCoach($archived, $coach);
+        $this->assignCoach($draft, $coach);
 
-        $this->actingAs($student)->get(route('qa-board.show', $thread))->assertForbidden();
+        foreach ([$archived, $draft] as $certification) {
+            $thread = QaThread::factory()->forCertification($certification)->create();
+
+            // 資格ごと存在しない扱い(担当コーチでも同じ)
+            $this->actingAs($student)->get(route('qa-board.show', $thread))->assertNotFound();
+            $this->actingAs($coach)->get(route('qa-board.show', $thread))->assertNotFound();
+        }
     }
 
     public function test_coach_can_view_only_assigned_certification_threads(): void

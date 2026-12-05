@@ -101,10 +101,12 @@ class QaThread extends Model
             ->when($certificationId, fn (Builder $q) => $q->where('certification_id', $certificationId))
             ->when($status === 'unresolved', fn (Builder $q) => $q->where('status', QaThreadStatus::Open))
             ->when($status === 'resolved', fn (Builder $q) => $q->where('status', QaThreadStatus::Resolved))
-            // タイトルと本文の部分一致(どちらかに含まれていればヒット)
+            // タイトル・本文・回答の本文の部分一致(どれかに含まれていればヒット)
             ->when($keyword, fn (Builder $q) => $q->where(function (Builder $w) use ($keyword) {
                 $like = '%'.addcslashes($keyword, '\\%_').'%';
-                $w->where('title', 'LIKE', $like)->orWhere('body', 'LIKE', $like);
+                $w->where('title', 'LIKE', $like)
+                    ->orWhere('body', 'LIKE', $like)
+                    ->orWhereHas('replies', fn (Builder $r) => $r->where('body', 'LIKE', $like));
             }));
     }
 }

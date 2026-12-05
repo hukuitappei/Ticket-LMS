@@ -17,6 +17,7 @@ use App\UseCases\QaThread\StoreAction;
 use App\UseCases\QaThread\UnresolveAction;
 use App\UseCases\QaThread\UpdateAction;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 /**
@@ -81,11 +82,11 @@ class QaThreadController extends Controller
             ->with('success', '質問を更新しました。');
     }
 
-    public function destroy(QaThread $thread, DestroyAction $action): RedirectResponse
+    public function destroy(Request $request, QaThread $thread, DestroyAction $action): RedirectResponse
     {
         $this->authorize('delete', $thread);
 
-        $action($thread);
+        $action($thread, $request->user());
 
         return redirect()
             ->route('qa-board.index')
@@ -100,7 +101,7 @@ class QaThreadController extends Controller
 
         return redirect()
             ->route('qa-board.show', $thread)
-            ->with('success', '解決済にしました。');
+            ->with('success', '質問を解決済にマークしました。');
     }
 
     public function unresolve(QaThread $thread, UnresolveAction $action): RedirectResponse
@@ -111,6 +112,6 @@ class QaThreadController extends Controller
 
         return redirect()
             ->route('qa-board.show', $thread)
-            ->with('success', '未解決に戻しました。');
+            ->with('success', '質問を未解決に戻しました。');
     }
 }

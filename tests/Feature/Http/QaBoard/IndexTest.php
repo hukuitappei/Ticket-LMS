@@ -128,6 +128,21 @@ class IndexTest extends TestCase
             ->assertDontSee('関係ない質問');
     }
 
+    public function test_filter_by_keyword_also_matches_reply_body(): void
+    {
+        $student = User::factory()->student()->inProgress()->create();
+        $certification = Certification::factory()->published()->create();
+        $hit = QaThread::factory()->forCertification($certification)->create(['title' => '回答にだけ出てくる', 'body' => '本文']);
+        QaReply::factory()->forThread($hit)->create(['body' => '具体的な数字を入れて手で計算してみましょう。']);
+        $miss = QaThread::factory()->forCertification($certification)->create(['title' => '関係ない質問', 'body' => '本文']);
+        QaReply::factory()->forThread($miss)->create(['body' => '別の回答']);
+
+        $this->actingAs($student)->get(route('qa-board.index', ['keyword' => '手で計算']))
+            ->assertViewHas('threads', fn ($threads) => $threads->total() === 1)
+            ->assertSee('回答にだけ出てくる')
+            ->assertDontSee('関係ない質問');
+    }
+
     public function test_keyword_wildcards_are_treated_as_plain_text(): void
     {
         $student = User::factory()->student()->inProgress()->create();

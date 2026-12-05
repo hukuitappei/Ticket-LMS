@@ -12,6 +12,7 @@ use App\UseCases\QaReply\DestroyAction as DestroyReplyAction;
 use App\UseCases\QaThread\DestroyAction;
 use App\UseCases\QaThread\IndexAction;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 /**
@@ -40,11 +41,11 @@ class QaThreadModerationController extends Controller
         ]);
     }
 
-    public function destroy(QaThread $thread, DestroyAction $action): RedirectResponse
+    public function destroy(Request $request, QaThread $thread, DestroyAction $action): RedirectResponse
     {
         $this->authorize('delete', $thread);
 
-        $action($thread);
+        $action($thread, $request->user());
 
         return redirect()
             ->route('admin.qa-board.index')
