@@ -49,9 +49,10 @@ final class GradeAction
             }
         }
 
+        // 合格点(passing_score_snapshot)が 1〜100 の百分率なので、得点率も百分率(0〜100)で持つ
         $totalQuestions = $session->total_questions;
         $scorePercentage = $totalQuestions > 0
-            ? round($totalCorrect / $totalQuestions, 2)
+            ? round($totalCorrect / $totalQuestions * 100, 2)
             : 0.0;
         $pass = $scorePercentage >= (float) $session->passing_score_snapshot;
 
