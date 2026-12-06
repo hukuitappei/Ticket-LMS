@@ -46,7 +46,10 @@ final class IndexAction
             $query->where('is_published', $isPublished);
         }
 
+        // 一覧の各行で参照する関連(所属資格 / 作成者 / 更新者)と問題数を一括で取得し、行ごとのクエリ(N+1)を防ぐ
         return $query
+            ->with(['certification', 'createdBy', 'updatedBy'])
+            ->withCount('mockExamQuestions')
             ->orderBy('certification_id')
             ->orderBy('order')
             ->orderByDesc('updated_at')
