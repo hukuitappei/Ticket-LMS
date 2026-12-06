@@ -8,12 +8,17 @@ use App\Enums\EnrollmentStatus;
 use App\Models\Enrollment;
 use App\Models\EnrollmentStatusLog;
 use App\Models\User;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Enrollment 状態遷移の監査ログ(`EnrollmentStatusLog`)を INSERT する Service。
  *
  * 呼出側 Action がトランザクション内で recordStatusChange() を呼ぶ前提。本 Service 自体は
  * DB::transaction() を持たない(`backend-services.md` の規約準拠、ステートレス INSERT only)。
+ *
+ * 受講状態が変わると管理者ダッシュボードの集計(全体 KPI・資格別修了率)が変わるので、ここでキャッシュを破棄する。
+ * 状態遷移の INSERT / UPDATE は必ず本メソッドを通るため、破棄もここ 1 か所に集める。
  *
  * `final` 不採用: Mockery で recordStatusChange を mock してトランザクション原子性の rollback 検証を
  * Action テストで行う可能性があるため(`UserStatusChangeService` と同じ判断軸)。
@@ -34,12 +39,27 @@ final class EnrollmentStatusChangeService
         ?User $changedBy,
         ?string $reason = null,
     ): EnrollmentStatusLog {
-        return $enrollment->statusLogs()->create([
+        $log = $enrollment->statusLogs()->create([
             'from_status' => $fromStatus?->value,
             'to_status' => $toStatus->value,
             'changed_by_user_id' => $changedBy?->id,
             'changed_reason' => $reason,
             'changed_at' => now(),
         ]);
+
+        // コミット前に破棄すると、別リクエストが変更前の値で集計し直してキャッシュしてしまうため、コミット後に破棄する
+        // (トランザクション外で呼ばれた場合は即時に実行される)
+        DB::afterCommit(fn () => $this->forgetAdminDashboardCache());
+
+        return $log;
+    }
+
+    /**
+     * 管理者ダッシュボードの集計キャッシュ(全体 KPI・資格別修了率)を破棄する。
+     */
+    private function forgetAdminDashboardCache(): void
+    {
+        Cache::forget(config('dashboard.admin_kpi_cache_key'));
+        Cache::forget(config('dashboard.admin_completion_rate_cache_key'));
     }
 }

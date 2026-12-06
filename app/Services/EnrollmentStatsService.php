@@ -6,12 +6,16 @@ namespace App\Services;
 
 use App\Enums\EnrollmentStatus;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Enrollment 集計を提供する Service。admin ダッシュボード KPI で利用される。
  *
- * 全体 KPI(adminKpi)と資格別修了率(completionRateByCertification)は全 enrollment を走査する重い集計。
+ * 全体 KPI(adminKpi)と資格別修了率(completionRateByCertification)は全 enrollment を走査する重い集計なので、
+ * config/dashboard.php のキーと TTL でキャッシュする。受講状態の遷移時は EnrollmentStatusChangeService が両方のキーを破棄する。
+ * 集計が例外になった場合は Cache::remember が値を保存しないため、失敗結果はキャッシュされない。
+ * (Dashboard の Action では Cache facade を使わない規約のため、キャッシュは本 Service に置く)
  *
  * 集計対象は SoftDelete 除外。paused 集計は採用しない(3 値モデル)。
  * 受講生ダッシュボードの Action / Controller テストで Mockery 経由 mock するため `final` は付けない。
@@ -24,6 +28,36 @@ class EnrollmentStatsService
      * @return array{learning_count: int, passed_count: int, failed_count: int, total: int, by_certification: array<int, array{certification_id: string, certification_name: string, learning: int, passed: int, failed: int, total: int}>}
      */
     public function adminKpi(): array
+    {
+        return Cache::remember(
+            config('dashboard.admin_kpi_cache_key'),
+            config('dashboard.admin_cache_ttl'),
+            fn (): array => $this->aggregateAdminKpi(),
+        );
+    }
+
+    /**
+     * 資格別の修了率(passed / 全件)を Collection で返す。
+     * 0 件の資格は除外する(0 % 表示は意味がないため)。
+     * 一覧は受講生数(total)の多い順、上位 10 件まで。
+     *
+     * @return Collection<int, array{certification_id: string, certification_name: string, learning: int, passed: int, failed: int, total: int, completion_rate: float}>
+     */
+    public function completionRateByCertification(): Collection
+    {
+        return Cache::remember(
+            config('dashboard.admin_completion_rate_cache_key'),
+            config('dashboard.admin_cache_ttl'),
+            fn (): Collection => $this->aggregateCompletionRateByCertification(),
+        );
+    }
+
+    /**
+     * 全体 KPI を DB から集計する(キャッシュなし)。
+     *
+     * @return array{learning_count: int, passed_count: int, failed_count: int, total: int, by_certification: array<int, array{certification_id: string, certification_name: string, learning: int, passed: int, failed: int, total: int}>}
+     */
+    private function aggregateAdminKpi(): array
     {
         $counts = DB::table('enrollments')
             ->whereNull('deleted_at')
@@ -69,13 +103,11 @@ class EnrollmentStatsService
     }
 
     /**
-     * 資格別の修了率(passed / 全件)を Collection で返す。
-     * 0 件の資格は除外する(0 % 表示は意味がないため)。
-     * 一覧は受講生数(total)の多い順、上位 10 件まで。
+     * 資格別の修了率を DB から集計する(キャッシュなし)。
      *
      * @return Collection<int, array{certification_id: string, certification_name: string, learning: int, passed: int, failed: int, total: int, completion_rate: float}>
      */
-    public function completionRateByCertification(): Collection
+    private function aggregateCompletionRateByCertification(): Collection
     {
         return collect($this->byCertification())
             ->filter(fn (array $row): bool => $row['total'] > 0)
