@@ -13,7 +13,7 @@ use Tests\TestCase;
  * `GET /admin/announcements/create`(配信フォーム)の検証。
  *
  * - admin だけが開ける
- * - 対象資格のセレクトは公開中の資格だけ、対象受講生のセレクトは受講中の受講生だけ
+ * - 対象資格のセレクトは公開状態を問わずすべての資格、対象受講生のセレクトは受講中の受講生だけ
  */
 class CreateTest extends TestCase
 {
@@ -28,7 +28,7 @@ class CreateTest extends TestCase
         $this->actingAs($student)->get(route('admin.announcements.create'))->assertForbidden();
     }
 
-    public function test_admin_sees_form_with_published_certifications_and_in_progress_students(): void
+    public function test_admin_sees_form_with_all_certifications_and_in_progress_students(): void
     {
         $admin = User::factory()->admin()->inProgress()->create();
         Certification::factory()->published()->create(['name' => '公開中の資格']);
@@ -44,11 +44,12 @@ class CreateTest extends TestCase
         $response->assertOk();
         $response->assertViewIs('announcement.management.create');
         $response->assertSee('公開中の資格');
-        $response->assertDontSee('下書きの資格');
-        $response->assertDontSee('アーカイブの資格');
+        $response->assertSee('下書きの資格');
+        $response->assertSee('アーカイブの資格');
         $response->assertSee('受講中の受講生');
         $response->assertDontSee('卒業した受講生');
         $response->assertDontSee('退会した受講生');
+        $this->assertCount(3, $response->viewData('certifications'));
         $this->assertSame(['受講中の受講生'], $response->viewData('students')->pluck('name')->all());
     }
 }

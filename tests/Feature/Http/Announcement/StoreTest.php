@@ -13,6 +13,7 @@ use App\Notifications\AdminAnnouncementNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /**
@@ -22,7 +23,8 @@ use Tests\TestCase;
  * - 受講中の受講生以外(卒業・退会・招待中、コーチ・管理者)には届かない
  * - 配信記録(配信件数・配信日時・配信者)が残り、詳細画面へ移動する
  * - 通知の中身(本文の全文、遷移先は通知詳細ページ)とメール
- * - 対象が 0 人のときは配信せず、入力を残して作成画面へ戻す
+ * - 対象が 0 人のときも、配信件数 0 で配信記録(配信日時)を残す。通知は送らない
+ * - 資格指定は、公開状態を問わず存在する資格を選べる(アーカイブ済み・下書きでも、学習中の受講生には届く)
  * - 入力の検証、admin 以外は 403
  */
 class StoreTest extends TestCase
@@ -212,23 +214,76 @@ class StoreTest extends TestCase
 
     // ---------------------------------------------------------------- 対象 0 人
 
-    public function test_no_recipients_redirects_back_with_input_and_does_not_dispatch(): void
+    public function test_no_recipients_records_announcement_with_zero_dispatched_count(): void
     {
         Notification::fake();
+        $this->travelTo(now()->setDate(2026, 12, 7)->setTime(15, 0));
         $certification = Certification::factory()->published()->create();
+        // 合格済みの受講生だけ(学習中の受講生がいない)
+        Enrollment::factory()->for(User::factory()->student()->inProgress())->for($certification)->passed()->create();
 
-        $response = $this->actingAs($this->admin)
-            ->from(route('admin.announcements.create'))
-            ->post(route('admin.announcements.store'), $this->payload([
-                'target_type' => AnnouncementTargetType::Certification->value,
-                'target_certification_id' => $certification->id,
-            ]));
+        $response = $this->actingAs($this->admin)->post(route('admin.announcements.store'), $this->payload([
+            'target_type' => AnnouncementTargetType::Certification->value,
+            'target_certification_id' => $certification->id,
+        ]));
 
-        $response->assertRedirect(route('admin.announcements.create'));
-        $response->assertSessionHas('error', '配信対象に当てはまる受講中の受講生がいないため、配信しませんでした。');
-        $response->assertSessionHasInput('title', '年末年始の運営休止について');
-        $this->assertDatabaseCount('announcements', 0);
+        $announcement = Announcement::query()->sole();
+        $response->assertRedirect(route('admin.announcements.show', $announcement));
+        $response->assertSessionHas('success', 'お知らせを 0 件配信しました。');
+        $this->assertSame(0, $announcement->dispatched_count);
+        $this->assertSame('2026-12-07 15:00:00', $announcement->dispatched_at->format('Y-m-d H:i:s'));
+        $this->assertSame($certification->id, $announcement->target_certification_id);
+        $this->assertSame($this->admin->id, $announcement->created_by_user_id);
         Notification::assertNothingSent();
+    }
+
+    public function test_all_students_target_with_no_in_progress_students_records_zero(): void
+    {
+        Notification::fake();
+        User::factory()->student()->graduated()->create();
+        User::factory()->coach()->inProgress()->create();
+
+        $this->actingAs($this->admin)->post(route('admin.announcements.store'), $this->payload())
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(0, Announcement::query()->sole()->dispatched_count);
+        Notification::assertNothingSent();
+    }
+
+    // ---------------------------------------------------------------- 公開していない資格
+
+    public function test_archived_and_draft_certifications_can_be_targeted(): void
+    {
+        Notification::fake();
+        $archived = Certification::factory()->archived()->create();
+        $learning = User::factory()->student()->inProgress()->create();
+        Enrollment::factory()->for($learning)->for($archived)->learning()->create();
+        $passed = User::factory()->student()->inProgress()->create();
+        Enrollment::factory()->for($passed)->for($archived)->passed()->create();
+        $draft = Certification::factory()->draft()->create();
+
+        $this->actingAs($this->admin)->post(route('admin.announcements.store'), $this->payload([
+            'target_type' => AnnouncementTargetType::Certification->value,
+            'target_certification_id' => $archived->id,
+        ]))->assertSessionHasNoErrors();
+
+        // アーカイブ済みの資格でも、その資格を学習中の受講生には届く
+        Notification::assertSentTo($learning, AdminAnnouncementNotification::class);
+        Notification::assertNotSentTo($passed, AdminAnnouncementNotification::class);
+        $this->assertDatabaseHas('announcements', [
+            'target_certification_id' => $archived->id,
+            'dispatched_count' => 1,
+        ]);
+
+        $this->actingAs($this->admin)->post(route('admin.announcements.store'), $this->payload([
+            'target_type' => AnnouncementTargetType::Certification->value,
+            'target_certification_id' => $draft->id,
+        ]))->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('announcements', [
+            'target_certification_id' => $draft->id,
+            'dispatched_count' => 0,
+        ]);
     }
 
     // ---------------------------------------------------------------- 入力の検証
@@ -268,22 +323,23 @@ class StoreTest extends TestCase
             ->assertSessionHasErrors('target_type');
     }
 
-    public function test_certification_is_required_and_must_be_published_for_certification_target(): void
+    public function test_certification_is_required_and_must_exist_for_certification_target(): void
     {
-        $draft = Certification::factory()->draft()->create();
-
         $this->actingAs($this->admin)
             ->post(route('admin.announcements.store'), $this->payload([
                 'target_type' => AnnouncementTargetType::Certification->value,
             ]))
             ->assertSessionHasErrors('target_certification_id');
 
+        // 存在しない資格
         $this->actingAs($this->admin)
             ->post(route('admin.announcements.store'), $this->payload([
                 'target_type' => AnnouncementTargetType::Certification->value,
-                'target_certification_id' => $draft->id,
+                'target_certification_id' => (string) Str::ulid(),
             ]))
             ->assertSessionHasErrors('target_certification_id');
+
+        $this->assertDatabaseCount('announcements', 0);
     }
 
     public function test_user_is_required_and_must_be_in_progress_student_for_user_target(): void

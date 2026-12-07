@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\UseCases\Announcement;
 
 use App\Enums\AnnouncementTargetType;
-use App\Exceptions\Announcement\AnnouncementNoRecipientsException;
 use App\Models\Announcement;
 use App\Models\User;
 use App\Notifications\AdminAnnouncementNotification;
@@ -19,7 +18,7 @@ use Illuminate\Support\Facades\DB;
  * 配信対象は AnnouncementRecipientService で求め、最後に NotificationDispatchService の絞り込み
  * (受講中・未削除・操作者本人以外)を通す。
  *
- * - 対象が 0 人のときは配信記録を作らずに例外を投げる(作成画面へ戻す)
+ * - 対象が 0 人のときも、配信件数 0 で配信記録を残す(誤操作の証跡として、配信日時も記録する)。通知は送らない
  * - 配信記録の作成と通知の送信を 1 つのトランザクションで行う。送信の途中で失敗したら配信記録と
  *   アプリ内通知はロールバックされ、管理者が再操作する(チケットのスコープ外「配信失敗のリトライ」)
  */
@@ -43,10 +42,6 @@ final class StoreAction
             $this->recipientService->resolve($targetType, $certificationId, $userId),
             $admin,
         );
-
-        if ($recipients->isEmpty()) {
-            throw new AnnouncementNoRecipientsException;
-        }
 
         return DB::transaction(function () use ($admin, $validated, $targetType, $certificationId, $userId, $recipients) {
             $announcement = Announcement::query()->create([
