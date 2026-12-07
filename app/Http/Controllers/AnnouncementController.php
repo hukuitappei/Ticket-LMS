@@ -32,14 +32,14 @@ class AnnouncementController extends Controller
     }
 
     /**
-     * 配信フォーム。セレクトに出すのは、公開中の資格と受講中の受講生(StoreRequest の検証と同じ範囲)。
+     * 配信フォーム。セレクトに出すのは、すべての資格(公開状態は問わない)と受講中の受講生(StoreRequest の検証と同じ範囲)。
      */
     public function create(): View
     {
         $this->authorize('create', Announcement::class);
 
         return view('announcement.management.create', [
-            'certifications' => Certification::query()->published()->orderBy('name')->get(),
+            'certifications' => Certification::query()->orderBy('name')->get(),
             'students' => User::query()
                 ->where('role', UserRole::Student->value)
                 ->where('status', UserStatus::InProgress->value)
