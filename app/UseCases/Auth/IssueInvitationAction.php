@@ -153,6 +153,7 @@ final class IssueInvitationAction
                 'status' => InvitationStatus::Pending->value,
             ]);
 
+            // InvitationMail は ShouldQueueAfterCommit なので、この transaction の commit 後にキューへ積まれる(T-A-05)
             Mail::send(new InvitationMail($invitation));
 
             return $invitation;
