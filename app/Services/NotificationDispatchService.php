@@ -20,7 +20,8 @@ use Illuminate\Support\Facades\Notification;
  * - 論理削除されたユーザー
  * - イベントを起こした本人(自分の操作を自分に知らせない)
  *
- * 発火元は DB の更新が確定した後に呼ぶ(ロールバックされたのに通知だけ届く、を防ぐ)。
+ * 実際の送信はキューの worker が行う(BusinessNotification が ShouldQueueAfterCommit)。トランザクションの中で呼んでも、
+ * キューへの投入は commit 後になる(ロールバックされたのに通知だけ届く、を防ぐ)。
  */
 final class NotificationDispatchService
 {
