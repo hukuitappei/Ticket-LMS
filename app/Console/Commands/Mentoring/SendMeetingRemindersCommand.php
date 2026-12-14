@@ -15,7 +15,7 @@ use Throwable;
  * 予約済みの面談に、前日 / 開始 1 時間前のリマインダー通知(アプリ内通知 + メール)を送る Schedule Command。
  *
  * - `--window=eve`: 翌日に始まる予約済み面談が対象(Kernel で毎日 18:00 に起動)
- * - `--window=one_hour_before`: 今から 1 時間以内に始まる予約済み面談が対象(Kernel で 15 分間隔で起動)
+ * - `--window=one_hour_before`: 今から 55〜65 分後に始まる予約済み面談が対象(Kernel で 5 分間隔で起動)
  *
  * 送信済みの面談は抽出の時点で外し、SendMeetingReminderAction でもロックを取って再確認する(冪等)。
  * 1 件の送信に失敗しても残りの面談は続けて処理し、失敗があったら終了コードを FAILURE にする。

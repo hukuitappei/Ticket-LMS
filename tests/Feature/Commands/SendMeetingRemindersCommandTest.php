@@ -27,7 +27,7 @@ use Tests\TestCase;
  * `notifications:send-meeting-reminders`(面談リマインダー)の検証。
  *
  * - --window=eve: 翌日に始まる予約済み面談の受講生・コーチに送る
- * - --window=one_hour_before: 今から 1 時間以内に始まる予約済み面談の受講生・コーチに送る
+ * - --window=one_hour_before: 今から 55〜65 分後に始まる予約済み面談の受講生・コーチに送る
  * - キャンセル済み・完了済みの面談、受講中でない・論理削除された当事者には送らない
  * - 二重起動・再実行しても同じ面談・同じタイミングには 1 回だけ(前日と 1 時間前は別々に 1 回ずつ)
  * - 通知の中身(アプリ内通知 + メール、相手の名前、面談詳細への遷移先)
@@ -97,13 +97,16 @@ class SendMeetingRemindersCommandTest extends TestCase
 
     // ---------------------------------------------------------------- 1 時間前
 
-    public function test_one_hour_before_sends_to_meetings_starting_within_an_hour(): void
+    public function test_one_hour_before_sends_to_meetings_starting_in_55_to_65_minutes(): void
     {
         Notification::fake();
         $this->travelTo(Carbon::parse('2026-12-10 13:00:00'));
-        $inThirtyMinutes = $this->createMeeting('2026-12-10 13:30:00');
-        $inOneHour = $this->createMeeting('2026-12-10 14:00:00');
-        $later = $this->createMeeting('2026-12-10 14:15:00');
+        // 範囲の両端(55 分後・65 分後)は含む
+        $in55Minutes = $this->createMeeting('2026-12-10 13:55:00');
+        $in65Minutes = $this->createMeeting('2026-12-10 14:05:00');
+        // 55 分より前(開始まで 55 分を切ってから予約された面談を含む)・65 分より後は対象外
+        $in54Minutes = $this->createMeeting('2026-12-10 13:54:00');
+        $in66Minutes = $this->createMeeting('2026-12-10 14:06:00');
         $alreadyStarted = $this->createMeeting('2026-12-10 12:00:00');
         $tomorrow = $this->createMeeting('2026-12-11 13:00:00');
 
@@ -111,7 +114,7 @@ class SendMeetingRemindersCommandTest extends TestCase
             ->expectsOutput('1 時間前のリマインダーを 2 件の面談に送信しました。')
             ->assertExitCode(0);
 
-        foreach ([$inThirtyMinutes, $inOneHour] as $meeting) {
+        foreach ([$in55Minutes, $in65Minutes] as $meeting) {
             Notification::assertSentTo(
                 [$meeting->student, $meeting->coach],
                 MeetingReminderNotification::class,
@@ -119,7 +122,12 @@ class SendMeetingRemindersCommandTest extends TestCase
             );
         }
         Notification::assertNotSentTo(
-            [$later->student, $later->coach, $alreadyStarted->student, $alreadyStarted->coach, $tomorrow->student, $tomorrow->coach],
+            [
+                $in54Minutes->student, $in54Minutes->coach,
+                $in66Minutes->student, $in66Minutes->coach,
+                $alreadyStarted->student, $alreadyStarted->coach,
+                $tomorrow->student, $tomorrow->coach,
+            ],
             MeetingReminderNotification::class,
         );
         Notification::assertCount(4);
@@ -133,7 +141,7 @@ class SendMeetingRemindersCommandTest extends TestCase
         $this->travelTo(Carbon::parse('2026-12-10 13:00:00'));
         $canceled = $this->createMeeting('2026-12-10 14:00:00');
         $canceled->update(['status' => MeetingStatus::Canceled, 'canceled_at' => now()]);
-        $completed = $this->createMeeting('2026-12-10 13:30:00');
+        $completed = $this->createMeeting('2026-12-10 14:05:00');
         $completed->update(['status' => MeetingStatus::Completed, 'completed_at' => now()]);
 
         $this->runReminders('one_hour_before')
@@ -153,7 +161,7 @@ class SendMeetingRemindersCommandTest extends TestCase
         $meeting1 = $this->createMeeting('2026-12-10 14:00:00', $graduatedStudent, $coach);
         $student = User::factory()->student()->inProgress()->create();
         $withdrawnCoach = User::factory()->coach()->withdrawn()->create();
-        $meeting2 = $this->createMeeting('2026-12-10 13:30:00', $student, $withdrawnCoach);
+        $meeting2 = $this->createMeeting('2026-12-10 14:05:00', $student, $withdrawnCoach);
 
         $this->runReminders('one_hour_before')->assertExitCode(0);
 
@@ -191,8 +199,8 @@ class SendMeetingRemindersCommandTest extends TestCase
         $this->runReminders('one_hour_before')
             ->expectsOutput('1 時間前のリマインダーを 0 件の面談に送信しました。')
             ->assertExitCode(0);
-        // 15 分後の定期実行でも、まだ 1 時間以内の範囲にあるが送らない
-        $this->travelTo(Carbon::parse('2026-12-10 13:15:00'));
+        // 5 分後の定期実行でも、まだ 55〜65 分後の範囲にあるが送らない
+        $this->travelTo(Carbon::parse('2026-12-10 13:05:00'));
         $this->runReminders('one_hour_before')->assertExitCode(0);
 
         Notification::assertSentToTimes($meeting->student, MeetingReminderNotification::class, 1);
@@ -266,7 +274,7 @@ class SendMeetingRemindersCommandTest extends TestCase
     {
         $this->travelTo(Carbon::parse('2026-12-10 13:00:00'));
         $this->createMeeting('2026-12-10 14:00:00');
-        $this->createMeeting('2026-12-10 13:30:00');
+        $this->createMeeting('2026-12-10 14:05:00');
         // 通知を送る直前に失敗させる(メールサーバーに繋がらない等の代わり)
         EventFacade::listen(NotificationSending::class, function (): void {
             throw new RuntimeException('SMTP に接続できません');
@@ -304,6 +312,6 @@ class SendMeetingRemindersCommandTest extends TestCase
                 str_contains((string) $event->command, '--window=eve') ? 'eve' : 'one_hour_before' => $event->expression,
             ]);
 
-        $this->assertSame(['eve' => '0 18 * * *', 'one_hour_before' => '*/15 * * * *'], $events->sortKeys()->all());
+        $this->assertSame(['eve' => '0 18 * * *', 'one_hour_before' => '*/5 * * * *'], $events->sortKeys()->all());
     }
 }
