@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Http\Controllers\AnnouncementController;
 use App\Http\Controllers\Auth\OnboardingController;
 use App\Http\Controllers\BrowseController;
+use App\Http\Controllers\CertificateController;
 use App\Http\Controllers\CertificationCatalogController;
 use App\Http\Controllers\CertificationCategoryController;
 use App\Http\Controllers\CertificationCoachAssignmentController;
@@ -91,6 +92,9 @@ Route::middleware('auth')->group(function () {
     Route::get('enrollment-notes/{note}/edit', [EnrollmentNoteController::class, 'edit'])->name('enrollment-notes.edit');
     Route::patch('enrollment-notes/{note}', [EnrollmentNoteController::class, 'update'])->name('enrollment-notes.update');
     Route::delete('enrollment-notes/{note}', [EnrollmentNoteController::class, 'destroy'])->name('enrollment-notes.destroy');
+
+    // 修了証 PDF ダウンロード(受講生本人 / 担当コーチ / admin)。修了証は永続資産のため卒業後も使えるよう active-learning は付けない
+    Route::get('certificates/{certificate}/download', [CertificateController::class, 'download'])->name('certificates.download');
 });
 
 // ============================================================
