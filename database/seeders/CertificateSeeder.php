@@ -14,7 +14,9 @@ use App\Models\Certification;
 use App\Models\Enrollment;
 use App\Models\EnrollmentStatusLog;
 use App\Models\User;
+use App\Services\CertificatePdfService;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
@@ -30,12 +32,21 @@ use Illuminate\Support\Str;
  * 1. **graduated 受講生に過去 Enrollment + Certificate**: 各 graduated 受講生に 1 件の passed Enrollment を作り、
  *    Certificate を発行する。Certificate は永続データなので卒業後も DL 可能(プラン機能はロックされるが修了証 DL は可)。
  * 2. **EnrollmentStatusLog 同梱**: learning → passed の遷移ログを併せて INSERT し、状態遷移履歴が成立する状態にする。
+ * 3. **PDF 実体の生成**: `EnrollmentSeeder` 分も含めた全修了証の PDF を private disk に生成し、DL を確認できる状態にする。
+ *    graduated 3 名は資格を順に割り当てるため、coach@ 単独担当(基本情報 / 応用情報)と両コーチ担当(TOEIC)に分かれ、
+ *    coach2@ では基本情報の修了証が担当外(403)になる。
  *
  * 依存順序: `UserSeeder` → `PlanSeeder` → `CertificationSeeder` → `EnrollmentSeeder` → 本 Seeder。
  */
 final class CertificateSeeder extends Seeder
 {
     public function run(): void
+    {
+        $this->supplementGraduatedCertificates();
+        $this->generatePdfs();
+    }
+
+    private function supplementGraduatedCertificates(): void
     {
         $graduatedStudents = User::query()
             ->where('role', UserRole::Student->value)
@@ -128,5 +139,23 @@ final class CertificateSeeder extends Seeder
                 'issued_at' => $issuedAt,
             ])
             ->create();
+    }
+
+    /**
+     * 全修了証の PDF 実体を生成する(既に存在するものは作り直さない)。
+     */
+    private function generatePdfs(): void
+    {
+        $service = app(CertificatePdfService::class);
+        $disk = Storage::disk(CertificatePdfService::DISK);
+
+        Certificate::query()
+            ->with(['user' => fn ($q) => $q->withTrashed(), 'certification'])
+            ->orderBy('issued_at')
+            ->each(function (Certificate $certificate) use ($service, $disk) {
+                if (! $disk->exists($certificate->pdf_path)) {
+                    $service->generate($certificate);
+                }
+            });
     }
 }

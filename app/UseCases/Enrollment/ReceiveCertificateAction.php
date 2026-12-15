@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\UseCases\Enrollment;
 
 use App\Enums\EnrollmentStatus;
+use App\Exceptions\Certification\CertificatePdfGenerationException;
 use App\Exceptions\Enrollment\CompletionNotEligibleException;
 use App\Exceptions\Enrollment\EnrollmentNotLearningException;
 use App\Models\Certificate;
 use App\Models\Enrollment;
+use App\Services\CertificatePdfService;
 use App\Services\CompletionEligibilityService;
 use App\Services\EnrollmentStatusChangeService;
 use App\UseCases\Certificate\IssueAction as IssueCertificateAction;
@@ -25,6 +27,10 @@ use Illuminate\Support\Facades\DB;
  * 2. Enrollment を status=passed / passed_at=now() に更新
  * 3. EnrollmentStatusLog 記録(from=learning / to=passed / changed_by=本人 / reason='受講生による修了証受領')
  * 4. IssueCertificateAction を呼んで Certificate 発行
+ * 5. CertificatePdfService で修了証 PDF を生成し private disk に保存
+ *
+ * PDF の生成に失敗したら 1〜4 もロールバックし、修了証は発行されていない状態(status=learning のまま)に保つ。
+ * PDF 保存後に COMMIT が失敗した場合は、保存済みの PDF を削除して残骸を残さない。
  *
  * 修了通知は送らない: 本人の操作直後のリダイレクト先画面で修了証 PDF DL リンクを提示するため、別途通知は冗長。
  */
@@ -34,11 +40,13 @@ final class ReceiveCertificateAction
         private readonly CompletionEligibilityService $eligibility,
         private readonly EnrollmentStatusChangeService $statusChanger,
         private readonly IssueCertificateAction $issueCertificate,
+        private readonly CertificatePdfService $pdf,
     ) {}
 
     /**
      * @throws CompletionNotEligibleException 公開模試すべてに合格していない
      * @throws EnrollmentNotLearningException Policy の事前判定漏れに対する整合性ガード
+     * @throws CertificatePdfGenerationException 修了証 PDF の生成・保存に失敗
      */
     public function __invoke(Enrollment $enrollment): Certificate
     {
@@ -50,23 +58,35 @@ final class ReceiveCertificateAction
             throw new CompletionNotEligibleException;
         }
 
-        return DB::transaction(function () use ($enrollment) {
-            $enrollment->update([
-                'status' => EnrollmentStatus::Passed->value,
-                'passed_at' => now(),
-            ]);
+        $certificate = null;
 
-            $this->statusChanger->recordStatusChange(
-                $enrollment,
-                fromStatus: EnrollmentStatus::Learning,
-                toStatus: EnrollmentStatus::Passed,
-                changedBy: $enrollment->user,
-                reason: '受講生による修了証受領',
-            );
+        try {
+            return DB::transaction(function () use ($enrollment, &$certificate) {
+                $enrollment->update([
+                    'status' => EnrollmentStatus::Passed->value,
+                    'passed_at' => now(),
+                ]);
 
-            $certificate = ($this->issueCertificate)($enrollment->refresh());
+                $this->statusChanger->recordStatusChange(
+                    $enrollment,
+                    fromStatus: EnrollmentStatus::Learning,
+                    toStatus: EnrollmentStatus::Passed,
+                    changedBy: $enrollment->user,
+                    reason: '受講生による修了証受領',
+                );
 
-            return $certificate;
-        });
+                $certificate = ($this->issueCertificate)($enrollment->refresh());
+
+                $this->pdf->generate($certificate);
+
+                return $certificate;
+            });
+        } catch (\Throwable $e) {
+            if ($certificate !== null) {
+                $this->pdf->delete($certificate);
+            }
+
+            throw $e;
+        }
     }
 }
