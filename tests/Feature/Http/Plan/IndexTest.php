@@ -25,17 +25,19 @@ class IndexTest extends TestCase
         $response->assertViewHas('plans', fn ($plans) => $plans->total() === 3);
     }
 
-    public function test_users_count_includes_only_in_progress_users(): void
+    public function test_users_count_includes_invited_in_progress_and_graduated_users(): void
     {
         $admin = User::factory()->admin()->create();
         $plan = Plan::factory()->published()->create();
         User::factory()->student()->inProgress()->withPlan($plan)->count(2)->create();
         User::factory()->student()->invited()->withPlan($plan)->create();
         User::factory()->student()->graduated()->withPlan($plan)->create();
+        $withdrawn = User::factory()->student()->withdrawn()->withPlan($plan)->create();
+        $withdrawn->delete();
 
         $response = $this->actingAs($admin)->get(route('admin.plans.index'));
 
-        $response->assertViewHas('plans', fn ($plans) => $plans->first()->users_count === 2);
+        $response->assertViewHas('plans', fn ($plans) => $plans->first()->users_count === 4);
     }
 
     public function test_list_is_ordered_by_sort_order_then_newest(): void

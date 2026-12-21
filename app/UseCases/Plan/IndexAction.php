@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\UseCases\Plan;
 
 use App\Enums\PlanStatus;
-use App\Enums\UserStatus;
 use App\Models\Plan;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 
@@ -13,14 +12,15 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
  * admin 用のプラン一覧をフィルタ付きで取得するユースケース。
  * 並び順は 状態（公開中 → 下書き → アーカイブ）→ sort_order 昇順 → 作成日時の降順。
  * 状態の優先は管理一覧だけの並びなので、招待画面などでも使う Model の ordered scope には入れず、ここで先頭に足す。
- * 各行の「契約中の受講者数」（users_count）は、紐づく受講者のうち受講中（in_progress）の人数。
+ * 各行の「契約中の受講者数」（users_count）は、紐づく受講者全員（招待中・受講中・卒業）の人数。
+ * 退会済は SoftDelete のため数えない。詳細画面（ShowAction）の受講者一覧と同じ人数になる。
  */
 final class IndexAction
 {
     public function __invoke(?string $keyword, ?PlanStatus $status, int $perPage = 20): LengthAwarePaginator
     {
         $query = Plan::query()
-            ->withCount(['users' => fn ($q) => $q->where('status', UserStatus::InProgress->value)]);
+            ->withCount('users');
 
         if ($keyword !== null && $keyword !== '') {
             $query->where('name', 'like', '%'.$keyword.'%');
