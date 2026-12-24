@@ -51,8 +51,8 @@ class DownloadTest extends TestCase
         $response->assertDownload();
         $response->assertHeader('Content-Type', 'application/pdf');
         $this->assertStringContainsString(
-            '修了証_基本情報技術者試験.pdf',
-            rawurldecode((string) $response->headers->get('Content-Disposition')),
+            "certificate-{$this->certificate->id}.pdf",
+            $response->headers->get('Content-Disposition'),
         );
         $this->assertSame('%PDF-1.4 dummy', $response->streamedContent());
     }

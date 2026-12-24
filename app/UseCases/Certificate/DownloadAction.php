@@ -15,7 +15,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  *
  * Controller の `$this->authorize('download', $certificate)` で認可済の前提。
  * private disk に PDF が無い場合は CertificatePdfNotFoundException(404)。
- * ダウンロード時のファイル名は「修了証_{資格名}.pdf」(ASCII のみのブラウザ向けの代替名は Laravel が付ける)。
+ * ダウンロード時のファイル名は「certificate-{修了証 ID}.pdf」(修了証 ID は ULID)。
  */
 final class DownloadAction
 {
@@ -30,12 +30,9 @@ final class DownloadAction
             throw new CertificatePdfNotFoundException;
         }
 
-        $certificate->loadMissing('certification');
-        $certificationName = str_replace(['/', '\\'], '_', $certificate->certification?->name ?? '');
-
         return $disk->download(
             $certificate->pdf_path,
-            "修了証_{$certificationName}.pdf",
+            "certificate-{$certificate->id}.pdf",
             ['Content-Type' => 'application/pdf'],
         );
     }
