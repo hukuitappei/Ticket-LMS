@@ -10,6 +10,7 @@ use App\Exceptions\Mentoring\MeetingStatusTransitionException;
 use App\Models\Meeting;
 use App\Models\User;
 use App\Notifications\MeetingCanceledNotification;
+use App\Services\GoogleCalendarService;
 use App\Services\NotificationDispatchService;
 use App\UseCases\MeetingQuota\RefundQuotaAction;
 use Illuminate\Support\Facades\DB;
@@ -19,13 +20,15 @@ use Illuminate\Support\Facades\DB;
  *
  * reserved かつ開始前のみキャンセルできる。行を lockForUpdate で取り直して状態を確かめ直し、
  * キャンセルと面談回数 1 回分の返却を 1 つのトランザクションで行う。
- * キャンセルが確定(コミット)した後に、キャンセルしていない側の当事者へ通知する。
+ * キャンセルが確定(コミット)した後に、キャンセルしていない側の当事者へ通知し、
+ * コーチの Google カレンダーに登録済の予定を削除する(削除に失敗してもキャンセルは成立したまま)。
  */
 final class CancelAction
 {
     public function __construct(
         private readonly RefundQuotaAction $refundAction,
         private readonly NotificationDispatchService $notificationDispatcher,
+        private readonly GoogleCalendarService $googleCalendarService,
     ) {}
 
     /**
@@ -59,6 +62,9 @@ final class CancelAction
             new MeetingCanceledNotification($meeting, $actor),
             $actor,
         );
+
+        // コーチの Google カレンダーから予定を削除する(DB の外の処理なので、コミット後に行う)
+        $this->googleCalendarService->removeMeeting($meeting);
 
         return $meeting;
     }

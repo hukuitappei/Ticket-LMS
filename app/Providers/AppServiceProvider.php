@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Services\Contracts\GoogleCalendarClientContract;
+use App\Services\GoogleApiCalendarClient;
 use App\View\Composers\EnrollmentSwitcherComposer;
 use App\View\Composers\NotificationBadgeComposer;
 use App\View\Composers\SectionPageMetaComposer;
@@ -15,7 +17,8 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        //
+        // Google カレンダー API とのやり取り（テストではこの契約を差し替えて、実際には通信しない）
+        $this->app->bind(GoogleCalendarClientContract::class, GoogleApiCalendarClient::class);
     }
 
     public function boot(): void
