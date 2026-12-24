@@ -36,6 +36,7 @@ class DatabaseSeeder extends Seeder
             NotificationSeeder::class,
             AnnouncementSeeder::class,
             CertificateSeeder::class,
+            GoogleCalendarCredentialSeeder::class,
         ]);
     }
 }

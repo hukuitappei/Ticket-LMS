@@ -40,6 +40,7 @@ class Meeting extends Model
         'canceled_by_user_id',
         'canceled_at',
         'meeting_url_snapshot',
+        'google_event_id',
         'completed_at',
         'meeting_quota_transaction_id',
     ];

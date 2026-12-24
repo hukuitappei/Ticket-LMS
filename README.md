@@ -162,6 +162,17 @@ sail bin pint --test     # 整形漏れの確認（CI 相当のチェック）
 
 - `PUSHER_*` — チャットのリアルタイム配信に使用します。有効にする場合は Pusher のキーを取得して設定し、`BROADCAST_DRIVER=pusher` に変更してください。未設定（既定の `BROADCAST_DRIVER=log`）でもメッセージの送受信自体は動作し、相手画面へのリアルタイム反映のみ行われません
 - `QUEUE_CONNECTION` — 通知・メールを送るキューの接続先です（既定 `database`。DB の `jobs` テーブルを使い、worker が送信します）。`sync` にするとキューを使わず、リクエストの中でその場で送信します（worker は不要になりますが、送信が終わるまで画面が応答しません）
+- `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` / `GOOGLE_REDIRECT_URI` — コーチの Google カレンダー連携に使用します。未設定でも、Google カレンダー連携以外の機能（面談の予約・キャンセルを含む）は動作します。有効にする場合は、次の手順で OAuth クライアントを作成して設定してください
+  1. [Google Cloud Console](https://console.cloud.google.com/) でプロジェクトを作成し、「API とサービス」→「ライブラリ」で **Google Calendar API** を有効にする
+  2. OAuth 同意画面を作成する（ユーザーの種類は「外部」、公開ステータスは「テスト」のままでよい）。連携に使う Google アカウントを**テストユーザー**に追加する
+  3. 「認証情報」→「OAuth クライアント ID」を作成する。アプリケーションの種類は「ウェブ アプリケーション」、承認済みのリダイレクト URI に `GOOGLE_REDIRECT_URI` と同じ値（既定は `${APP_URL}/settings/google-calendar/callback`。ローカルでは `http://localhost:8000/settings/google-calendar/callback`）を登録する
+  4. 表示されたクライアント ID とクライアント シークレットを `.env` の `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` に設定する（シークレットはコミットしない）
+
+  連携の動きと運用上の注意:
+  - 連携済のコーチが Google カレンダーで予定を持つ時刻は、受講生の予約画面の空き枠から外れます。予約が成立するとコーチのプライマリカレンダーに予定を登録し、キャンセルされると削除します
+  - Google との通信に失敗したときは、連携していないときと同じ動き（LMS の予約だけで空き枠を判定し、予約・キャンセルはそのまま成立）に切り替え、`storage/logs` に warning を残します
+  - 初期データでは、コーチ花子（`coach2@certify-lms.test`）が連携済（本物ではないトークンのため、Google への問い合わせは失敗してフォールバックします）、コーチ太郎（`coach@certify-lms.test`）が未連携です
+  - **トークン（`google_calendar_credentials` テーブルの access_token / refresh_token）は暗号化せずに保存しています。本番運用では、Eloquent の `encrypted` キャストなどで暗号化して保存することを推奨します**
 - `DASHBOARD_ADMIN_CACHE_TTL` — 管理者ダッシュボードの集計（全体 KPI・資格別修了率）をキャッシュする秒数です（既定 600 秒）。受講状態が変わったとき（受講登録・合格・不合格・再開など）は期限を待たずに破棄され、次の表示で集計し直します
 
 新しい環境変数やセットアップ手順を追加した場合は、`.env.example` と本 README に追記し、チームの誰でも環境を再現できる状態を保ってください。
